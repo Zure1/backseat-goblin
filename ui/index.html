@@ -14,24 +14,47 @@
 <p id="status" role="status"></p><p id="warnings"></p>
 </section>
 <section>
+<label>Review with<select id="mode"><option value="codex">Codex · ChatGPT subscription</option><option value="api">OpenAI API · billed separately</option></select></label>
 <label>Coaching profile<select id="profile"><option value="finals">THE FINALS</option><option value="fps">Other FPS</option><option value="general">Any game</option></select></label>
 <label>Game, mode, role and rank<input type="text" maxlength="230" id="details" placeholder="Cashout · Medium · Gold"></label>
 <label>What should the coach look for?<input type="text" maxlength="310" id="goal" placeholder="When should I disengage?"></label>
 <label>Report language<input type="text" maxlength="60" id="lang" value="English"></label>
 <label><input type="checkbox" checked id="audio"> Include all audio tracks and voice chat</label>
-<p><small>Starting a review sends clips to OpenAI using your paid API key. Long recordings can be expensive. Only share footage and voices you have permission to upload.</small></p>
-<button id="go" disabled>Start paid review →</button>
+<p><small id="notice"></small></p>
+<button id="go" disabled>Prepare for Codex →</button>
 </section></main>
+<section id="handoff" hidden>
+<h2>Continue in Codex</h2>
+<p>Open the project in Codex, sign in with ChatGPT and enable Video Understanding. Send this prompt, then import report.json from the same folder.</p>
+<input type="text" readonly id="prompt" aria-label="Codex prompt">
+<button id="copy">Copy prompt</button>
+</section>
+<p id="importer" hidden><label>Import Codex report.json for the selected video <input id="report" type="file" accept=".json"></label></p>
 <nav><h2>Decision timeline</h2><button disabled id="md">Markdown ↓</button><button disabled id="html">HTML ↓</button></nav>
 <div id="results">Timestamped coaching notes will appear here as each clip finishes.</div>
 <script>
 const $=s=>document.querySelector(s), video=$('video'), drop=$('#drop'), go=$('#go'), results=$('#results')
 let file, url, notes=''
 const statusText=t=>$('#status').textContent=t
+let duration,windowSize=180
+function modeChanged(){
+ const local=$('#mode').value==='codex'
+ $('#notice').textContent=local?'Prepare local clips in input/. You run the prompt in Codex, which may upload clips and use plan limits or credits. No API key required. Delete the folder when finished.':'Sends clips to OpenAI using your paid API key. Long recordings can be expensive. Only share footage and voices you have permission to upload.'
+ go.textContent=local?'Prepare for Codex →':'Start paid review →'
+ $('#importer').hidden=!local||!file
+ $('#handoff').hidden=!local||!$('#prompt').value
+}
+$('#mode').onchange=modeChanged
+modeChanged()
+$('#copy').onclick=async()=>{
+ $('#prompt').select()
+ try{await navigator.clipboard.writeText($('#prompt').value);statusText('Prompt copied. Paste it in Codex.')}
+ catch{statusText('Copy the selected prompt manually.')}
+}
 const stamp=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')
 function select(f){
  if(!f)return
- file=f
+ file=f;duration=undefined;$('#prompt').value='';modeChanged()
  if(url)URL.revokeObjectURL(url)
  video.src=url=URL.createObjectURL(f)
  video.hidden=true; drop.hidden=false
@@ -40,7 +63,7 @@ function select(f){
  results.replaceChildren(); $('#md').disabled=$('#html').disabled=true
  statusText('Reading recording…')
 }
-video.onloadedmetadata=()=>{video.hidden=false;drop.hidden=true;statusText(stamp(Math.floor(video.duration))+' · Up to '+Math.ceil(video.duration/180)+' paid requests')}
+video.onloadedmetadata=()=>{video.hidden=false;drop.hidden=true;duration=video.duration;statusText(stamp(Math.floor(video.duration))+' · '+Math.ceil(video.duration/180)+' review sections')}
 video.onerror=()=>statusText('Browser preview unavailable. FFmpeg can still try to review this recording.')
 $('#choose').onclick=()=>$('#file').click()
 $('#file').onchange=e=>select(e.target.files[0])
@@ -48,6 +71,11 @@ drop.ondragover=e=>{e.preventDefault();drop.className='over'}
 drop.ondragleave=()=>drop.className=''
 drop.ondrop=e=>{e.preventDefault();drop.className='';if(!$('#file').disabled)select(e.dataTransfer.files[0])}
 function render(event){
+ if(event.codex){
+  duration=event.duration;windowSize=event.window
+  $('#prompt').value=event.codex;modeChanged()
+  statusText('Clips ready. Continue in Codex below.')
+ }
  if(event.error)throw Error(event.error)
  if(event.warning)$('#warnings').textContent+=event.warning+' '
  if(event.status)statusText(event.status)
@@ -71,8 +99,28 @@ function render(event){
  results.append(p);notes+='\n'+p.textContent+'\n'
  $('#md').disabled=$('#html').disabled=false
 }
+$('#report').onchange=async e=>{
+ const f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+  if(f.size>2000000)throw Error('Report too large')
+  const {sections}=JSON.parse((await f.text()).replace(/^\uFEFF/,''))
+  if(!Array.isArray(sections)||!sections.length||sections.length>30)throw Error('Invalid sections')
+  sections.forEach((s,i)=>{
+   if(s.start!==i*windowSize||s.start>=duration||typeof s.focus!=='string'||!Array.isArray(s.moments))throw Error('Check section order or recording')
+   for(const m of s.moments){
+    if(!Number.isInteger(m.second)||m.second<s.start||m.second>=s.start+windowSize||m.second>=duration||
+       ![m.evidence,m.instead,m.why].every(x=>typeof x==='string'&&x.trim()))throw Error('Check decision timestamps and text')
+   }
+  })
+  results.replaceChildren();notes='# Backseat Goblin\n'
+  sections.forEach(s=>render({result:s,start:s.start}))
+  statusText('Imported '+sections.length+' sections'+(duration?' of '+Math.ceil(duration/windowSize):''))
+ }catch(err){statusText('Import failed · '+err.message)}
+}
 go.onclick=async()=>{
- const options={profile:$('#profile').value,audio:$('#audio').checked,context:[$('#details').value,$('#goal').value,'Language '+$('#lang').value].join(' / ')}
+ $('#prompt').value='';modeChanged()
+ const options={mode:$('#mode').value,profile:$('#profile').value,audio:$('#audio').checked,context:[$('#details').value,$('#goal').value,'Language '+$('#lang').value].join(' / ')}
  document.querySelectorAll('input,select,#choose,#go').forEach(e=>e.disabled=true)
  results.replaceChildren();notes='# Backseat Goblin\n';$('#md').disabled=$('#html').disabled=true
  statusText('Copying to local temporary storage…')

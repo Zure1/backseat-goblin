@@ -17,6 +17,23 @@ def response():
 
 
 class ReviewTests(unittest.TestCase):
+    def test_codex_local_only(self):
+        events = []
+        with tempfile.TemporaryDirectory() as d, patch.object(coach, "ROOT", Path(d)), \
+                patch.object(coach, "probe", return_value=(200, 1)), \
+                patch.object(coach, "encode") as encode, patch.object(coach, "api") as api:
+            (Path(d) / "input").mkdir()
+            (Path(d) / "profiles").mkdir()
+            (Path(d) / "profiles/general.txt").write_text("Coach")
+            coach.analyze(Path("match"), {"mode": "codex", "profile": "general",
+                          "audio": True, "context": "English"}, lambda **e: events.append(e))
+            api.assert_not_called()
+            self.assertEqual(encode.call_count, 2)
+            task = next(Path(d).glob("input/*/REVIEW.md"))
+            self.assertIn(str(task), events[-1]["codex"])
+            self.assertIn("clip-02.mp4 | 170 | 180 | 200", task.read_text())
+            self.assertIn("listen to audio", task.read_text())
+
     def test_overlap(self):
         data = coach.interpret(response(), True, 170, 180, 360)
         self.assertEqual(data["moments"][0]["second"], 183)
@@ -35,7 +52,7 @@ class ReviewTests(unittest.TestCase):
         with patch.object(coach, "probe", return_value=(5400, 2)), \
                 patch.object(coach, "encode") as encode, \
                 patch.object(coach, "review", return_value={"focus": "", "moments": []}):
-            coach.analyze(Path("match"), {"profile": "general", "audio": True, "context": ""},
+            coach.analyze(Path("match"), {"mode": "api", "profile": "general", "audio": True, "context": ""},
                           lambda **e: events.append(e))
         self.assertEqual(encode.call_count, 30)
         self.assertEqual(encode.call_args.args[2:], (5210, 190, 2))
