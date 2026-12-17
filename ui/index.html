@@ -14,14 +14,14 @@
 <p id="status" role="status"></p><p id="warnings"></p>
 </section>
 <section>
-<label>Review with<select id="mode"><option value="codex">Codex · ChatGPT subscription</option><option value="api">OpenAI API · billed separately</option></select></label>
+<label>Review with<select id="mode"><option value="auto">Codex · Automatic (ChatGPT)</option><option value="codex">Codex · Manual</option><option value="api">OpenAI API · billed separately</option></select></label>
 <label>Coaching profile<select id="profile"><option value="finals">THE FINALS</option><option value="fps">Other FPS</option><option value="general">Any game</option></select></label>
 <label>Game, mode, role and rank<input type="text" maxlength="230" id="details" placeholder="Cashout · Medium · Gold"></label>
 <label>What should the coach look for?<input type="text" maxlength="310" id="goal" placeholder="When should I disengage?"></label>
 <label>Report language<input type="text" maxlength="60" id="lang" value="English"></label>
 <label><input type="checkbox" checked id="audio"> Include all audio tracks and voice chat</label>
 <p><small id="notice"></small></p>
-<button id="go" disabled>Prepare for Codex →</button>
+<button id="go" disabled>Analyze →</button>
 </section></main>
 <section id="handoff" hidden>
 <h2>Continue in Codex</h2>
@@ -38,9 +38,9 @@ let file, url, notes=''
 const statusText=t=>$('#status').textContent=t
 let duration,windowSize=180
 function modeChanged(){
- const local=$('#mode').value==='codex'
- $('#notice').textContent=local?'Prepare local clips in input/. You run the prompt in Codex, which may upload clips and use plan limits or credits. No API key required. Delete the folder when finished.':'Sends clips to OpenAI using your paid API key. Long recordings can be expensive. Only share footage and voices you have permission to upload.'
- go.textContent=local?'Prepare for Codex →':'Start paid review →'
+ const local=$('#mode').value==='codex',auto=$('#mode').value==='auto'
+ $('#notice').textContent=auto?'Uses your ChatGPT sign-in through Codex CLI. Clips and selected audio go to OpenAI. Plan limits or credits apply. No API fallback. Only upload content you have permission to share.':local?'Prepare local clips in input/. You run the prompt in Codex, which may upload clips and use plan limits or credits. No API key required. Delete the folder when finished.':'Sends clips to OpenAI using your paid API key. Long recordings can be expensive. Only share footage and voices you have permission to upload.'
+ go.textContent=auto?'Analyze →':local?'Prepare for Codex →':'Start paid review →'
  $('#importer').hidden=!local||!file
  $('#handoff').hidden=!local||!$('#prompt').value
 }

@@ -2,7 +2,17 @@
 
 A local web app for reviewing gameplay with GPT-6.3 Astra. Pick a recording, describe what you want to improve, and jump back to decisions in the original footage. Each note includes the evidence, an alternative action and the tradeoff behind it.
 
-**Codex with ChatGPT is the default.** Preparation is local. You send a prompt in Codex and import its report. No API key, automatic API fallback or subscription credentials in this app. A separate paid API mode is available for automated reviews. Start with a short clip. Real gameplay quality and live paid API compatibility still need validation.
+**Drop a VOD and click Analyze.** Automatic mode uses your existing ChatGPT sign-in through Codex CLI. Feedback appears on the timeline as each section finishes. No prompt copying, report import or API key required. The paid API is a separate opt-in mode.
+
+## Set up automatic review once
+
+Install the current [Codex CLI](https://developers.openai.com/codex/cli) on PATH and enable Video Understanding in your ChatGPT workspace. You need access to GPT-6.3 Astra and the plugin in the CLI. In the same terminal you use to launch the app, check:
+
+    codex --version
+    codex login status
+    codex plugin list
+
+If needed, run `codex login` and [choose ChatGPT](https://developers.openai.com/codex/auth). Look for “Logged in using ChatGPT” and an enabled video-tool plugin. Automatic mode refuses API-key sign-ins. If your CLI lacks the plugin, try the manual desktop workflow below.
 
 ## Run locally
 
@@ -27,12 +37,20 @@ Open [127.0.0.1:8765](http://127.0.0.1:8765). Keep the terminal open. Stop with 
 1. Drop a trusted MP4, MOV, WebM or MKV onto the page, or browse to a recording in the optional input/ folder. Nothing is scanned automatically. Use H.264 MP4 for reliable browser playback.
 2. Select THE FINALS, Other FPS or Any game. Include the game name, mode, role and rank. Try asking “Which fights pulled me away from the cashout, and when should I have rotated?”
 3. Choose whether to include audio. All audio tracks are mixed together when enabled, including separate microphone and team chat tracks. Disable audio for silent recordings.
-4. Choose one of the workflows below. Click a timestamp to replay it, then download Markdown or HTML before refreshing. Exports contain text only. If your browser cannot decode the video, use the timestamps in an external player.
+4. Leave **Codex · Automatic** selected and click **Analyze**. Keep the tab open. Click a timestamp to replay it, then download Markdown or HTML before refreshing. Exports contain text only. If your browser cannot decode the video, use the timestamps in an external player.
 
-## Codex with ChatGPT
+## What automatic mode does
+
+FFmpeg prepares a temporary clip for each three-minute window with up to ten seconds of overlap. Backseat Goblin runs [codex exec](https://developers.openai.com/codex/noninteractive) in read-only, ephemeral mode with the shell tool disabled, ChatGPT authentication enforced and user configuration skipped. It checks video tool events for returned frames and requested audio, validates the report and converts clip times to original timestamps. A failure stops the review without switching to the API. Save partial results before starting over.
+
+The video plugin can upload clips, including enabled voice chat, to OpenAI. Only share content you have permission to upload. Ephemeral CLI sessions do not guarantee cloud deletion. A 60-minute recording runs 20 Codex sessions. [Plan limits and credits](https://developers.openai.com/codex/pricing) apply, including possible automatic use of existing credits. The app cannot enforce a spending limit. Closing the tab may leave a running clip active.
+
+Start with a short clip. A two-second synthetic recording passed a live Windows CLI test with frames and audio. Full-length gameplay quality, other CLI versions and paid API compatibility still need validation.
+
+## Optional manual Codex workflow
 
 1. Open this repository in the Codex desktop app. [Sign in with ChatGPT](https://developers.openai.com/codex/auth), choose GPT-6.3 Astra and enable Video Understanding. This workflow requires access to the model and a video tool capable of returning audio and frames. Availability depends on your client and workspace.
-2. In the local web app click **Prepare for Codex**. The app creates clips and REVIEW.md in a new ignored input/codex-* folder. Allow space for a temporary source copy and up to roughly 6 GB of clips for 90 minutes.
+2. Select **Codex · Manual** and click **Prepare for Codex**. The app creates clips and REVIEW.md in a new ignored input/codex-* folder. Allow space for a temporary source copy and up to roughly 6 GB of clips for 90 minutes.
 3. Copy the generated prompt into Codex and send it. This step may upload clips and voices to OpenAI. Only share content you have permission to upload. [Plan limits and credits](https://developers.openai.com/codex/pricing) apply. Existing credits may be used automatically after included usage runs out. The app cannot check your balance or enforce a cap.
 4. Import report.json from the generated folder with the same recording selected. You can import partial reports and send the same prompt again to resume. Codex reports are model-generated. The app validates structure and timestamps but cannot independently verify Codex tool usage.
 5. Delete the generated folder when finished, including after interrupted preparation. Git ignores it. Local deletion does not remove any Codex conversation or cloud copies.

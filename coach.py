@@ -10,6 +10,7 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import requests
+from codex_runner import check_login, run_codex
 
 ROOT = Path(__file__).resolve().parent
 API = "https://api.openai.com/v1"
@@ -71,7 +72,12 @@ def interpret(response, audio, offset, first, end):
         raise ValueError("Could not verify requested frame/audio reads. Review stopped.")
     raw = "".join(p["text"] for i in items if i["type"] == "message"
                   for p in i["content"] if p["type"] == "output_text")
-    result = json.loads(raw)
+    return validate(json.loads(raw), offset, first, end)
+
+
+def validate(result, offset, first, end):
+    if not isinstance(result["moments"], list) or len(result["moments"]) > 4:
+        raise ValueError("Invalid coaching response.")
     for m in result["moments"]:
         t = float(m["second"]) + offset
         if not first <= t < end:
@@ -157,7 +163,10 @@ def analyze(path, options, emit):
     count = math.ceil(seconds / WINDOW)
     if options["mode"] == "codex":
         return prepare_codex(path, options, emit, rules, seconds, tracks, count)
-    if options["mode"] != "api":
+    if options["mode"] == "auto":
+        emit(status="Checking Codex ChatGPT sign-in…")
+        check_login()
+    elif options["mode"] != "api":
         raise ValueError("Choose Codex or OpenAI API.")
     previous = ""
     for index in range(count):
@@ -182,7 +191,10 @@ Use seconds from clip start, never HUD clock. Return only JSON in this shape:
 "instead":"Concrete alternative action","why":"Tradeoff and likely benefit"}}],
 "focus":"One specific practice drill or a strength to repeat"}}."""
         emit(status=f"Reviewing clip {index+1} of {count}")
-        result = review(clip, prompt, tracks, offset, first, end, emit)
+        if options["mode"] == "auto":
+            result = validate(run_codex(clip, prompt, tracks), offset, first, end)
+        else:
+            result = review(clip, prompt, tracks, offset, first, end, emit)
         previous = result["focus"]
         emit(result=result, start=first)
     emit(done=True)
@@ -204,7 +216,7 @@ class App(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             options = json.loads(base64.b64decode(self.headers["X-Coach"]))
-            if not isinstance(options, dict) or options.get("mode") not in ("codex", "api"):
+            if not isinstance(options, dict) or options.get("mode") not in ("auto", "codex", "api"):
                 return self.send_error(400)
         except ValueError:
             return self.send_error(400)
