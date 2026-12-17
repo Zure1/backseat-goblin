@@ -1,0 +1,12 @@
+*
+!/.gitignore
+!/README.md
+!/LICENSE
+!/requirements.txt
+!/*.py
+!/input/
+!/input/.gitkeep
+!/profiles/
+!/profiles/*.txt
+!/ui/
+!/ui/*.html

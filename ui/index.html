@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Backseat Goblin</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1180px;padding:3vw;background:#101314;color:#eef2ec;font:16px/1.5 system-ui}header,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #36403c;padding-bottom:18px;font-size:21px;font-weight:800;letter-spacing:-.7px}small,summary,label,#status{color:#b4bfbb;font-size:14px}header small{margin-left:auto;letter-spacing:0;font-weight:500}h1{font-size:clamp(32px,5vw,62px);letter-spacing:-.055em;line-height:1.04;margin:36px 0 28px}main{display:grid;grid-template-columns:1.6fr 1fr;gap:32px}section{min-width:0}#drop,video{width:100%;aspect-ratio:16/9;background:#191e20;border-radius:14px}#drop{display:grid;place-content:center;text-align:center;border:2px dashed #485554;cursor:pointer;gap:10px}#drop strong{font-size:22px;color:white}#drop:hover,#drop.over{border-color:#c3ff65} [hidden]{display:none!important}input,select,button{font:inherit;color:inherit;accent-color:#c3ff65}select,input[type=text]{display:block;background:#1a2021;border:1px solid #414a49;border-radius:8px;padding:10px;margin:6px 0 14px;width:100%;color:white}button{background:#242d2d;border:0;border-radius:8px;cursor:pointer;padding:9px 16px;font-weight:650}button:hover{filter:brightness(1.2)}button:disabled{opacity:.45;cursor:default}#go{background:#c3ff65;color:#17220c;width:100%;padding:14px;margin-top:16px}article{border-top:1px solid #36403c;padding:18px 0}article button,b,#warnings{color:#c3ff65}nav{margin-top:24px}nav h2{margin-right:auto}p{overflow-wrap:anywhere}#name{color:#c3ff65}#status{min-height:22px} @media(max-width:740px){main{grid-template-columns:1fr;gap:12px}}
+</style>
+<header><svg width="44" height="36" viewBox="0 0 44 36" aria-hidden="true"><path fill="#c3ff65" d="M0 4l12 5 5-6h10l5 6 12-5-5 15-6 2-4 10H15l-4-10-6-2z"/><path fill="#101314" d="M11 12l9 4v4h-6zm22 0-9 4v4h6zM17 25h10l-5 3z"/></svg>Backseat Goblin<small>GPT-6.3 Astra &nbsp; / &nbsp; Local workspace</small></header>
+<h1>Review your gameplay</h1>
+<main><section>
+<label id="drop" for="file"><strong>Drop a recording here</strong>or click to browse · MP4, MOV, MKV · up to 90 min</label>
+<input id="file" type="file" accept=".mp4,.mov,.mkv,.webm" hidden>
+<video controls hidden></video>
+<nav><button id="choose">Choose video</button><small id="name">No file selected</small></nav>
+<p id="status" role="status"></p><p id="warnings"></p>
+</section>
+<section>
+<label>Coaching profile<select id="profile"><option value="finals">THE FINALS</option><option value="fps">Other FPS</option><option value="general">Any game</option></select></label>
+<label>Game, mode, role and rank<input type="text" maxlength="230" id="details" placeholder="Cashout · Medium · Gold"></label>
+<label>What should the coach look for?<input type="text" maxlength="310" id="goal" placeholder="When should I disengage?"></label>
+<label>Report language<input type="text" maxlength="60" id="lang" value="English"></label>
+<label><input type="checkbox" checked id="audio"> Include all audio tracks and voice chat</label>
+<p><small>Starting a review sends clips to OpenAI using your paid API key. Long recordings can be expensive. Only share footage and voices you have permission to upload.</small></p>
+<button id="go" disabled>Start paid review →</button>
+</section></main>
+<nav><h2>Decision timeline</h2><button disabled id="md">Markdown ↓</button><button disabled id="html">HTML ↓</button></nav>
+<div id="results">Timestamped coaching notes will appear here as each clip finishes.</div>
+<script>
+const $=s=>document.querySelector(s), video=$('video'), drop=$('#drop'), go=$('#go'), results=$('#results')
+let file, url, notes=''
+const statusText=t=>$('#status').textContent=t
+const stamp=s=>[Math.floor(s/60),s%60].map(n=>String(n).padStart(2,'0')).join(':')
+function select(f){
+ if(!f)return
+ file=f
+ if(url)URL.revokeObjectURL(url)
+ video.src=url=URL.createObjectURL(f)
+ video.hidden=true; drop.hidden=false
+ $('#name').textContent=f.name
+ go.disabled=false
+ results.replaceChildren(); $('#md').disabled=$('#html').disabled=true
+ statusText('Reading recording…')
+}
+video.onloadedmetadata=()=>{video.hidden=false;drop.hidden=true;statusText(stamp(Math.floor(video.duration))+' · Up to '+Math.ceil(video.duration/180)+' paid requests')}
+video.onerror=()=>statusText('Browser preview unavailable. FFmpeg can still try to review this recording.')
+$('#choose').onclick=()=>$('#file').click()
+$('#file').onchange=e=>select(e.target.files[0])
+drop.ondragover=e=>{e.preventDefault();drop.className='over'}
+drop.ondragleave=()=>drop.className=''
+drop.ondrop=e=>{e.preventDefault();drop.className='';if(!$('#file').disabled)select(e.dataTransfer.files[0])}
+function render(event){
+ if(event.error)throw Error(event.error)
+ if(event.warning)$('#warnings').textContent+=event.warning+' '
+ if(event.status)statusText(event.status)
+ if(event.done)statusText('Review complete · Save your notes before leaving.')
+ if(!event.result)return
+ const {moments,focus}=event.result
+ for(const m of moments.sort((a,b)=>a.second-b.second)){
+  const a=document.createElement('article'), t=document.createElement('button')
+  t.textContent=stamp(m.second)
+  t.onclick=()=>{if(video.hidden)return statusText('Use this timestamp in your external player.');video.currentTime=m.second;video.scrollIntoView({block:'center'});video.play()}
+  a.append(t);notes+='\n## '+t.textContent+'\n'
+  for(const [key,title] of [['evidence','Decision'],['instead','Try instead'],['why','Why']]){
+   const p=document.createElement('p'), b=document.createElement('b')
+   b.textContent=title+' — ';p.append(b,m[key]);a.append(p)
+   notes+='\n**'+title+'** '+m[key]+'\n'
+  }
+  results.append(a)
+ }
+ const p=document.createElement('p')
+ p.textContent='Practice · '+stamp(event.start)+' — '+focus
+ results.append(p);notes+='\n'+p.textContent+'\n'
+ $('#md').disabled=$('#html').disabled=false
+}
+go.onclick=async()=>{
+ const options={profile:$('#profile').value,audio:$('#audio').checked,context:[$('#details').value,$('#goal').value,'Language '+$('#lang').value].join(' / ')}
+ document.querySelectorAll('input,select,#choose,#go').forEach(e=>e.disabled=true)
+ results.replaceChildren();notes='# Backseat Goblin\n';$('#md').disabled=$('#html').disabled=true
+ statusText('Copying to local temporary storage…')
+ try{
+  const header=btoa(Array.from(new TextEncoder().encode(JSON.stringify(options)),c=>String.fromCharCode(c)).join(''))
+  const r=await fetch('/review',{method:'POST',headers:{'X-Coach':header},body:file})
+  if(!r.ok)throw Error(r.statusText)
+  let buffer=''
+  const reader=r.body.pipeThrough(new TextDecoderStream()).getReader()
+  while(true){
+   const {done,value}=await reader.read()
+   if(done)break
+   const lines=(buffer+value).split('\n');buffer=lines.pop()
+   lines.filter(Boolean).forEach(line=>render(JSON.parse(line)))
+  }
+ }catch(e){statusText('Review stopped · '+e.message)}
+ finally{document.querySelectorAll('input,select,#choose,#go').forEach(e=>e.disabled=false)}
+}
+function save(ext,content){
+ const a=document.createElement('a');a.download='backseat-goblin.'+ext
+ a.href=URL.createObjectURL(new Blob([content],{type:'text/plain'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
+}
+$('#md').onclick=()=>save('md',notes.replaceAll('<','&lt;'))
+$('#html').onclick=()=>save('html','<!doctype html><meta charset="utf-8"><title>Backseat Goblin</title><style>body{max-width:760px;margin:5% auto;font:18px/1.6 system-ui}article{border-top:1px solid #aaa}</style><h1>Backseat Goblin</h1>'+results.innerHTML.replaceAll('button>','h2>'))
+</script></html>

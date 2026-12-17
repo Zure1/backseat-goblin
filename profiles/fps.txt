@@ -1,0 +1,1 @@
+First-person shooter. Review crosshair placement where clear, angles, exposure, reload timing, trade spacing, rotations, utility, team communication and objective pressure. Avoid estimating reaction time from sampled footage.
